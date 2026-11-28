@@ -49,12 +49,19 @@ public class StreetGrower {
 
     public void step() {
         for (Agent agent : agents) {
+            if (agent.state == Agent.AgentState.TERMINATED) continue;
+
             Set<StreetNode> proposedNodes = agent.propose(proposals);
 
             cull(agent.head, proposedNodes);
 
             Map<StreetNode, Double> results = evaluate(agent.head, proposedNodes);
-            agent.decide(decide(results));
+
+            if(results.size() != 0) agent.decide(decide(results));
+            else {
+                // logic to determine join, branch, terminate
+                agent.terminate();
+            }
         }
     }
 
@@ -92,6 +99,12 @@ public class StreetGrower {
     }
 
     public static class Agent {
+        public enum AgentState {
+            GROWING,
+            TERMINATED
+        }
+        public AgentState state = AgentState.GROWING;
+        public int steps;
         public StreetNode head;
         public StreetMap streetMap;
 
@@ -100,8 +113,8 @@ public class StreetGrower {
             this.head = head;
             this.streetMap = streetMap;
             streetMap.addNode(head);
-        }
 
+        }
         public Set<StreetNode> propose(List<Proposal> proposals) {
             Set<StreetNode> proposedNodes = new HashSet<>();
 
@@ -112,7 +125,19 @@ public class StreetGrower {
             }
             return proposedNodes;
         }
-
+        public void join (StreetNode side1, StreetNode side2, StreetNode insert) {
+            streetMap.disconnectNodes(side1, side2);
+            streetMap.connectNodes(side1, insert);
+            streetMap.connectNodes(insert, side2);
+            
+            terminate();
+        }
+        public void branch (StreetNode decision, StreetNode branchDecision) {
+            
+        }
+        public void terminate () {
+            state = AgentState.TERMINATED;
+        }
         public void decide(StreetNode decision) {
             streetMap.addNode(decision);
             streetMap.connectNodes(head, decision);

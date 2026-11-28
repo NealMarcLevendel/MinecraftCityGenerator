@@ -23,6 +23,13 @@ public class StreetMap {
         if (connections.containsKey(node2))
             connections.get(node2).add(node1);
     }
+    public void disconnectNodes(StreetNode node1, StreetNode node2) {
+        if (connections.containsKey(node1))
+            connections.get(node1).remove(node2);
+        if (connections.containsKey(node2))
+            connections.get(node2).remove(node1);
+    }
+
 
     public Set<StreetNode> getNodes() {
         return connections.keySet();
