@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 import io.levendel.Core.Elevation;
-import io.levendel.Core.StreetNode;
+import io.levendel.Core.Node;
 
 /**
  * Draws the terrain (shaded relief + contours), the street graph, and the agents.
@@ -107,7 +107,7 @@ public class CityPanel extends JPanel {
         g.drawImage(terrain, (int) offsetX(), (int) offsetY(),
                 (int) Math.round(e.getWidth() * s), (int) Math.round(e.getHeight() * s), null);
 
-        Map<StreetNode, Set<StreetNode>> connections = simulation.getConnections();
+        Map<Node, Set<Node>> connections = simulation.getConnections();
         float streetWidth = (float) Math.max(1.5, s * 1.2);
 
         // Edges: dark casing, then light fill, so streets read on any terrain colour.
@@ -116,14 +116,14 @@ public class CityPanel extends JPanel {
 
         g.setColor(NEW_EDGE);
         g.setStroke(new BasicStroke(streetWidth, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        for (StreetNode[] edge : simulation.getLastStepEdges()) {
+        for (Node[] edge : simulation.getLastStepEdges()) {
             g.draw(new Line2D.Double(sx(edge[0].x()), sy(edge[0].z()), sx(edge[1].x()), sy(edge[1].z())));
         }
 
         if (showNodes) {
             double r = Math.max(1.5, s * 0.9);
-            for (Map.Entry<StreetNode, Set<StreetNode>> entry : connections.entrySet()) {
-                StreetNode n = entry.getKey();
+            for (Map.Entry<Node, Set<Node>> entry : connections.entrySet()) {
+                Node n = entry.getKey();
                 boolean junction = entry.getValue().size() >= 3;
                 double rr = junction ? r * 1.6 : r;
                 g.setColor(junction ? JUNCTION : NODE);
@@ -133,7 +133,7 @@ public class CityPanel extends JPanel {
 
         double ar = Math.max(4, s * 2.2);
         g.setStroke(new BasicStroke(2f));
-        for (StreetNode head : simulation.getAgentHeads()) {
+        for (Node head : simulation.getAgentHeads()) {
             Ellipse2D dot = new Ellipse2D.Double(sx(head.x()) - ar, sy(head.z()) - ar, ar * 2, ar * 2);
             g.setColor(AGENT);
             g.fill(dot);
@@ -145,12 +145,12 @@ public class CityPanel extends JPanel {
         g.dispose();
     }
 
-    private void drawEdges(Graphics2D g, Map<StreetNode, Set<StreetNode>> connections, Stroke stroke, Color color) {
+    private void drawEdges(Graphics2D g, Map<Node, Set<Node>> connections, Stroke stroke, Color color) {
         g.setStroke(stroke);
         g.setColor(color);
-        for (Map.Entry<StreetNode, Set<StreetNode>> entry : connections.entrySet()) {
-            StreetNode a = entry.getKey();
-            for (StreetNode b : entry.getValue()) {
+        for (Map.Entry<Node, Set<Node>> entry : connections.entrySet()) {
+            Node a = entry.getKey();
+            for (Node b : entry.getValue()) {
                 // each undirected edge once
                 if (a.x() < b.x() || (a.x() == b.x() && a.z() < b.z())) {
                     g.draw(new Line2D.Double(sx(a.x()), sy(a.z()), sx(b.x()), sy(b.z())));

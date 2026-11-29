@@ -10,22 +10,23 @@ import io.levendel.Core.Elevation;
 import io.levendel.Core.ElevationProvider;
 
 /**
- * Live visualizer: terrain, street nodes and their connections, with a Step button.
+ * Live visualizer: terrain, nodes and their connections.
  *
  * The "Simulation" dropdown switches between:
- *   - StreetGrower: the real io.levendel.Core.StreetGrower, using ConstantStreetAttractor
- *   - Sample:       SampleStreetSimulation, a self-contained reference implementation
+ * - Lattice: Core's Lattice, built once by LatticeProvider.build()
+ * - Sample: SampleStreetSimulation, a self-contained step-by-step reference
  *
  * Headless:
- *   CityVisualizer --snapshot out.png 60 [grower|sample]
+ * CityVisualizer --snapshot out.png 60 [lattice|sample]
  */
 public class CityVisualizer {
 
     private static final int TERRAIN_SEED = 12345;
     private static final int AGENTS = 4;
+    private static final double MIN_BLOCK_SIZE = 6.0;
 
     enum Mode {
-        GROWER("StreetGrower (Core)"), SAMPLE("Sample simulation");
+        LATTICE("Lattice (Core)"), SAMPLE("Sample simulation");
 
         final String label;
 
@@ -39,7 +40,7 @@ public class CityVisualizer {
         }
     }
 
-    private Mode mode = Mode.GROWER;
+    private Mode mode = Mode.LATTICE;
     private int simSeed = 1;
     private Elevation elevation;
     private StreetSimulation simulation;
@@ -51,7 +52,7 @@ public class CityVisualizer {
     public static void main(String[] args) throws IOException {
         if (args.length >= 2 && args[0].equals("--snapshot")) {
             int steps = args.length >= 3 ? Integer.parseInt(args[2]) : 60;
-            Mode mode = args.length >= 4 && args[3].equalsIgnoreCase("sample") ? Mode.SAMPLE : Mode.GROWER;
+            Mode mode = args.length >= 4 && args[3].equalsIgnoreCase("sample") ? Mode.SAMPLE : Mode.LATTICE;
             StreetSimulation sim = createSimulation(mode, createElevation(), 1);
             for (int i = 0; i < steps; i++)
                 sim.step();
@@ -75,7 +76,7 @@ public class CityVisualizer {
 
     static StreetSimulation createSimulation(Mode mode, Elevation elevation, int seed) {
         return switch (mode) {
-            case GROWER -> new StreetGrowerSimulation(elevation, AGENTS, seed);
+            case LATTICE -> new LatticeSimulation(elevation, MIN_BLOCK_SIZE);
             case SAMPLE -> new SampleStreetSimulation(elevation, AGENTS, seed);
         };
     }
@@ -103,7 +104,7 @@ public class CityVisualizer {
         playButton.addActionListener(e -> togglePlay());
 
         JButton reset = new JButton("Reset");
-        reset.setToolTipText("Restart on the same terrain with a new seed");
+        reset.setToolTipText("Rebuild on the same terrain with a new seed");
         reset.addActionListener(e -> {
             simSeed++;
             restart();
@@ -152,7 +153,7 @@ public class CityVisualizer {
     private void step(int n) {
         for (int i = 0; i < n; i++)
             simulation.step();
-        if (simulation instanceof StreetGrowerSimulation g && g.getLastError() != null && timer.isRunning())
+        if (simulation.getLastError() != null && timer.isRunning())
             togglePlay(); // stop autoplay on errors
         updateStatus();
         panel.repaint();
@@ -176,15 +177,15 @@ public class CityVisualizer {
     }
 
     static String statusText(StreetSimulation sim) {
-        if (sim instanceof StreetGrowerSimulation g && g.getLastError() != null) {
-            Throwable t = g.getLastError();
+        Throwable t = sim.getLastError();
+        if (t != null) {
             StackTraceElement where = t.getStackTrace().length > 0 ? t.getStackTrace()[0] : null;
-            return "Error in StreetGrower: " + t + (where != null ? "  at " + where : "");
+            return "Error: " + t + (where != null ? " at " + where : "");
         }
         int nodes = sim.getConnections().size();
         int edges = sim.getConnections().values().stream().mapToInt(s -> s.size()).sum() / 2;
         long junctions = sim.getConnections().values().stream().filter(s -> s.size() >= 3).count();
-        return String.format("Step %d   ·   %d nodes   ·   %d edges   ·   %d junctions   ·   %d agents",
+        return String.format("Step %d · %d nodes · %d edges · %d junctions · %d agents",
                 sim.getStepCount(), nodes, edges, junctions, sim.getAgentHeads().size());
     }
 }

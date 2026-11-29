@@ -5,14 +5,13 @@ import java.util.Map;
 import java.util.Set;
 
 import io.levendel.Core.Elevation;
-import io.levendel.Core.StreetNode;
+import io.levendel.Core.Node;
 
 /**
  * Everything the visualizer needs to draw a street-growing simulation.
  *
- * CityPanel only talks to this interface, so once io.levendel.Core.StreetGrower
- * compiles, a small adapter around StreetGrower + StreetMap can replace
- * SampleStreetSimulation without touching any drawing code.
+ * CityPanel only talks to this interface. Implementations: LatticeSimulation
+ * (Core's Lattice built by LatticeProvider) and SampleStreetSimulation.
  */
 public interface StreetSimulation {
 
@@ -23,13 +22,18 @@ public interface StreetSimulation {
     Elevation getElevation();
 
     /** Every node and the nodes it connects to (undirected). */
-    Map<StreetNode, Set<StreetNode>> getConnections();
+    Map<Node, Set<Node>> getConnections();
 
     /** Current head (position) of each agent, in agent order. */
-    List<StreetNode> getAgentHeads();
+    List<Node> getAgentHeads();
 
     /** Edges added during the most recent step, highlighted by the panel. */
-    List<StreetNode[]> getLastStepEdges();
+    List<Node[]> getLastStepEdges();
 
     int getStepCount();
+
+    /** Last error thrown by the underlying code, or null. Shown in the status bar. */
+    default Throwable getLastError() {
+        return null;
+    }
 }

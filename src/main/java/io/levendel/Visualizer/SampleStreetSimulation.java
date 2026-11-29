@@ -10,7 +10,7 @@ import java.util.Random;
 import java.util.Set;
 
 import io.levendel.Core.Elevation;
-import io.levendel.Core.StreetNode;
+import io.levendel.Core.Node;
 
 /**
  * A self-contained stand-in for io.levendel.Core.StreetGrower, following the
@@ -42,7 +42,7 @@ public class SampleStreetSimulation implements StreetSimulation {
      */
     @FunctionalInterface
     public interface SimAttractor {
-        double evaluate(Agent agent, StreetNode proposed, SampleStreetSimulation sim, Elevation elevation);
+        double evaluate(Agent agent, Node proposed, SampleStreetSimulation sim, Elevation elevation);
     }
 
     /** Mirrors io.levendel.Core.StreetAttractors.WeightedStreetAttractor. */
@@ -50,11 +50,11 @@ public class SampleStreetSimulation implements StreetSimulation {
     }
 
     public static class Agent {
-        public StreetNode head;
+        public Node head;
         public double heading; // radians
         public int branches;
 
-        Agent(StreetNode head, double heading) {
+        Agent(Node head, double heading) {
             this.head = head;
             this.heading = heading;
         }
@@ -71,9 +71,9 @@ public class SampleStreetSimulation implements StreetSimulation {
     private final List<WeightedSimAttractor> attractors;
     private final Random random;
 
-    private final Map<StreetNode, Set<StreetNode>> connections = new LinkedHashMap<>();
+    private final Map<Node, Set<Node>> connections = new LinkedHashMap<>();
     private final List<Agent> agents = new ArrayList<>();
-    private final List<StreetNode[]> lastStepEdges = new ArrayList<>();
+    private final List<Node[]> lastStepEdges = new ArrayList<>();
     private int stepCount = 0;
 
     public SampleStreetSimulation(Elevation elevation, int numAgents, long seed) {
@@ -82,7 +82,7 @@ public class SampleStreetSimulation implements StreetSimulation {
         this.proposals = defaultProposals();
         this.attractors = defaultAttractors();
 
-        StreetNode start = new StreetNode(elevation.getWidth() / 2.0, elevation.getHeight() / 2.0);
+        Node start = new Node(elevation.getWidth() / 2.0, elevation.getHeight() / 2.0);
         addNode(start);
         double offset = random.nextDouble() * Math.PI * 2;
         for (int i = 0; i < numAgents; i++) {
@@ -111,7 +111,7 @@ public class SampleStreetSimulation implements StreetSimulation {
 
     // ----- attractors -----
 
-    private static double boundsCuller(Agent agent, StreetNode p, SampleStreetSimulation sim,
+    private static double boundsCuller(Agent agent, Node p, SampleStreetSimulation sim,
             Elevation elevation) {
         boolean inside = p.x() >= 0 && p.z() >= 0
                 && p.x() <= elevation.getWidth() - 1 && p.z() <= elevation.getHeight() - 1;
@@ -119,7 +119,7 @@ public class SampleStreetSimulation implements StreetSimulation {
     }
 
     /** Prefers gentle grades (cf. SlopeStreetAttractor). */
-    private static double slopeAttractor(Agent agent, StreetNode p, SampleStreetSimulation sim,
+    private static double slopeAttractor(Agent agent, Node p, SampleStreetSimulation sim,
             Elevation elevation) {
         double run = distance(agent.head, p);
         if (run == 0)
@@ -129,7 +129,7 @@ public class SampleStreetSimulation implements StreetSimulation {
     }
 
     /** Prefers continuing straight; culls sharp turns (cf. SharpAngleCuller). */
-    private static double straightnessAttractor(Agent agent, StreetNode p, SampleStreetSimulation sim,
+    private static double straightnessAttractor(Agent agent, Node p, SampleStreetSimulation sim,
             Elevation elevation) {
         double angle = Math.atan2(p.z() - agent.head.z(), p.x() - agent.head.x());
         double turn = Math.abs(normalize(angle - agent.heading));
@@ -139,10 +139,10 @@ public class SampleStreetSimulation implements StreetSimulation {
     }
 
     /** Keeps streets apart, except where a node is close enough to snap to. */
-    private static double spacingAttractor(Agent agent, StreetNode p, SampleStreetSimulation sim,
+    private static double spacingAttractor(Agent agent, Node p, SampleStreetSimulation sim,
             Elevation elevation) {
         double nearest = Double.POSITIVE_INFINITY;
-        for (StreetNode n : sim.connections.keySet()) {
+        for (Node n : sim.connections.keySet()) {
             if (n.equals(agent.head))
                 continue;
             nearest = Math.min(nearest, distance(n, p));
@@ -158,18 +158,18 @@ public class SampleStreetSimulation implements StreetSimulation {
     public void step() {
         lastStepEdges.clear();
         for (Agent agent : agents) {
-            Map<StreetNode, Double> results = evaluate(propose(agent), agent);
-            StreetNode decision = decide(results);
+            Map<Node, Double> results = evaluate(propose(agent), agent);
+            Node decision = decide(results);
             if (decision == null) {
                 branch(agent);
                 continue;
             }
-            StreetNode snapped = nearestWithin(decision, snapRadius, agent.head);
-            StreetNode target = snapped != null ? snapped : decision;
+            Node snapped = nearestWithin(decision, snapRadius, agent.head);
+            Node target = snapped != null ? snapped : decision;
 
             addNode(target);
             connect(agent.head, target);
-            lastStepEdges.add(new StreetNode[] { agent.head, target });
+            lastStepEdges.add(new Node[] { agent.head, target });
 
             agent.heading = Math.atan2(target.z() - agent.head.z(), target.x() - agent.head.x());
             agent.head = target;
@@ -179,21 +179,21 @@ public class SampleStreetSimulation implements StreetSimulation {
         stepCount++;
     }
 
-    private Set<StreetNode> propose(Agent agent) {
-        Set<StreetNode> proposed = new LinkedHashSet<>();
+    private Set<Node> propose(Agent agent) {
+        Set<Node> proposed = new LinkedHashSet<>();
         for (SimProposal proposal : proposals) {
             double a = agent.heading + proposal.angleOffset();
-            proposed.add(new StreetNode(
+            proposed.add(new Node(
                     agent.head.x() + proposal.distance() * Math.cos(a),
                     agent.head.z() + proposal.distance() * Math.sin(a)));
         }
         return proposed;
     }
 
-    private Map<StreetNode, Double> evaluate(Set<StreetNode> proposed, Agent agent) {
-        Map<StreetNode, Double> results = new LinkedHashMap<>();
+    private Map<Node, Double> evaluate(Set<Node> proposed, Agent agent) {
+        Map<Node, Double> results = new LinkedHashMap<>();
         double totalWeight = attractors.stream().mapToDouble(WeightedSimAttractor::weight).sum();
-        candidates: for (StreetNode p : proposed) {
+        candidates: for (Node p : proposed) {
             double value = 0;
             for (WeightedSimAttractor wsa : attractors) {
                 double score = wsa.attractor().evaluate(agent, p, this, elevation);
@@ -206,10 +206,10 @@ public class SampleStreetSimulation implements StreetSimulation {
         return results;
     }
 
-    private StreetNode decide(Map<StreetNode, Double> results) {
+    private Node decide(Map<Node, Double> results) {
         double max = Double.NEGATIVE_INFINITY;
-        List<StreetNode> best = new ArrayList<>();
-        for (Map.Entry<StreetNode, Double> e : results.entrySet()) {
+        List<Node> best = new ArrayList<>();
+        for (Map.Entry<Node, Double> e : results.entrySet()) {
             if (e.getValue() > max + 1e-9) {
                 max = e.getValue();
                 best.clear();
@@ -223,12 +223,12 @@ public class SampleStreetSimulation implements StreetSimulation {
 
     /** Restart the agent from a random existing node, heading perpendicular-ish to a street there. */
     private void branch(Agent agent) {
-        List<StreetNode> nodes = new ArrayList<>(connections.keySet());
-        StreetNode from = nodes.get(random.nextInt(nodes.size()));
+        List<Node> nodes = new ArrayList<>(connections.keySet());
+        Node from = nodes.get(random.nextInt(nodes.size()));
         double base = random.nextDouble() * Math.PI * 2;
-        Set<StreetNode> neighbours = connections.get(from);
+        Set<Node> neighbours = connections.get(from);
         if (!neighbours.isEmpty()) {
-            StreetNode n = neighbours.iterator().next();
+            Node n = neighbours.iterator().next();
             base = Math.atan2(n.z() - from.z(), n.x() - from.x()) + (random.nextBoolean() ? 1 : -1) * Math.PI / 2;
         }
         agent.head = from;
@@ -238,21 +238,21 @@ public class SampleStreetSimulation implements StreetSimulation {
 
     // ----- graph helpers (StreetMap stores immutable Set.of(), so this keeps its own) -----
 
-    private void addNode(StreetNode n) {
+    private void addNode(Node n) {
         connections.putIfAbsent(n, new LinkedHashSet<>());
     }
 
-    private void connect(StreetNode a, StreetNode b) {
+    private void connect(Node a, Node b) {
         if (a.equals(b))
             return;
         connections.get(a).add(b);
         connections.get(b).add(a);
     }
 
-    private StreetNode nearestWithin(StreetNode p, double radius, StreetNode exclude) {
-        StreetNode best = null;
+    private Node nearestWithin(Node p, double radius, Node exclude) {
+        Node best = null;
         double bestD = radius;
-        for (StreetNode n : connections.keySet()) {
+        for (Node n : connections.keySet()) {
             if (n.equals(exclude) || connections.get(exclude).contains(n))
                 continue;
             double d = distance(n, p);
@@ -264,7 +264,7 @@ public class SampleStreetSimulation implements StreetSimulation {
         return best;
     }
 
-    public double heightAt(StreetNode n) {
+    public double heightAt(Node n) {
         return heightAt(elevation, n);
     }
 
@@ -272,13 +272,13 @@ public class SampleStreetSimulation implements StreetSimulation {
      * Height at a street node, rounded to the nearest cell and clamped to the terrain,
      * so it is safe to call on proposals that fall outside the bounds.
      */
-    public static double heightAt(Elevation elevation, StreetNode n) {
+    public static double heightAt(Elevation elevation, Node n) {
         int x = (int) Math.max(0, Math.min(elevation.getWidth() - 1, Math.round(n.x())));
         int z = (int) Math.max(0, Math.min(elevation.getHeight() - 1, Math.round(n.z())));
         return elevation.get(x, z);
     }
 
-    private static double distance(StreetNode a, StreetNode b) {
+    private static double distance(Node a, Node b) {
         return Math.hypot(a.x() - b.x(), a.z() - b.z());
     }
 
@@ -298,20 +298,20 @@ public class SampleStreetSimulation implements StreetSimulation {
     }
 
     @Override
-    public Map<StreetNode, Set<StreetNode>> getConnections() {
+    public Map<Node, Set<Node>> getConnections() {
         return Collections.unmodifiableMap(connections);
     }
 
     @Override
-    public List<StreetNode> getAgentHeads() {
-        List<StreetNode> heads = new ArrayList<>();
+    public List<Node> getAgentHeads() {
+        List<Node> heads = new ArrayList<>();
         for (Agent a : agents)
             heads.add(a.head);
         return heads;
     }
 
     @Override
-    public List<StreetNode[]> getLastStepEdges() {
+    public List<Node[]> getLastStepEdges() {
         return Collections.unmodifiableList(lastStepEdges);
     }
 
